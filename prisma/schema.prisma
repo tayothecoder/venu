@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id             String   @id @default(cuid())
+  name           String
+  slug           String   @unique
+  logo           String?
+  primaryColor   String   @default("#f59e0b")
+  secondaryColor String   @default("#18181b")
+  phone          String?
+  email          String?
+  website        String?
+  address        String?
+  city           String?
+  postcode       String?
+  description    String?
+  currency       String   @default("GBP")
+  serviceCharge  Float    @default(10)
+  timezone       String   @default("Europe/London")
+  isHotel        Boolean  @default(false) @map("is_hotel")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  venues         Venue[]
+  staff          Staff[]
+  bookings       Booking[]
+
+  @@map("tenants")
+}
+
+model Venue {
+  id        String     @id @default(cuid())
+  name      String
+  hotelId   String     @map("hotel_id")
+  type      String
+  tenantId  String?    @map("tenant_id")
+  tenant    Tenant?    @relation(fields: [tenantId], references: [id])
+  tables    Table[]
+  staff     Staff[]
+  menuItems MenuItem[]
+  bookings  Booking[]
+
+  @@map("venues")
+}
+
+model Table {
+  id        String           @id @default(cuid())
+  venueId   String           @map("venue_id")
+  number    Int
+  capacity  Int
+  xPosition Float            @map("x_position")
+  yPosition Float            @map("y_position")
+  status    String           @default("available")
+  venue     Venue            @relation(fields: [venueId], references: [id])
+  sessions  SeatingSession[]
+  bookings  Booking[]
+
+  @@map("tables")
+}
+
+model Staff {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String
+  isSuperAdmin Boolean  @default(false) @map("is_super_admin")
+  active       Boolean  @default(true)
+  venueId      String?  @map("venue_id")
+  venue        Venue?   @relation(fields: [venueId], references: [id])
+  tenantId     String?  @map("tenant_id")
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id])
+  sessions     SeatingSession[]
+  auditLogs    AuditLog[]
+
+  @@map("staff")
+}
+
+model Booking {
+  id              String   @id @default(cuid())
+  tenantId        String   @map("tenant_id")
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+  venueId         String   @map("venue_id")
+  venue           Venue    @relation(fields: [venueId], references: [id])
+  customerName    String   @map("customer_name")
+  customerEmail   String?  @map("customer_email")
+  customerPhone   String?  @map("customer_phone")
+  partySize       Int      @map("party_size")
+  date            DateTime
+  timeSlot        String   @map("time_slot")
+  tableId         String?  @map("table_id")
+  table           Table?   @relation(fields: [tableId], references: [id])
+  status          String   @default("confirmed")
+  notes           String?
+  dietaryNotes    String?  @map("dietary_notes")
+  specialOccasion String?  @map("special_occasion")
+  source          String   @default("online")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("bookings")
+}
+
+model Guest {
+  id                  String   @id @default(cuid())
+  roomNumber          String   @map("room_number")
+  firstName           String   @map("first_name")
+  lastName            String   @map("last_name")
+  checkIn             DateTime @map("check_in")
+  checkOut            DateTime @map("check_out")
+  packageType         String   @map("package_type")
+  chargingAllowed     Boolean  @default(true) @map("charging_allowed")
+  chargeLimitPerNight Float?   @map("charge_limit_per_night")
+  vipStatus           String?  @map("vip_status")
+  notes               String?
+  sessions            SeatingSession[]
+  roomCharges         RoomCharge[]
+
+  @@map("guests")
+}
+
+model SeatingSession {
+  id           String      @id @default(cuid())
+  tableId      String      @map("table_id")
+  guestId      String?     @map("guest_id")
+  staffId      String      @map("staff_id")
+  partySize    Int         @map("party_size")
+  seatedAt     DateTime    @default(now()) @map("seated_at")
+  clearedAt    DateTime?   @map("cleared_at")
+  status       String      @default("seated")
+  chargeToRoom Boolean     @default(false) @map("charge_to_room")
+  notes        String?
+  table        Table       @relation(fields: [tableId], references: [id])
+  guest        Guest?      @relation(fields: [guestId], references: [id])
+  staff        Staff       @relation(fields: [staffId], references: [id])
+  roomCharges  RoomCharge[]
+  orders       Order[]
+
+  @@map("seating_sessions")
+}
+
+model MenuItem {
+  id        String      @id @default(cuid())
+  name      String
+  category  String
+  price     Float
+  routeTo   String      @map("route_to")
+  available Boolean     @default(true)
+  venueId   String      @map("venue_id")
+  venue     Venue       @relation(fields: [venueId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("menu_items")
+}
+
+model Order {
+  id            String         @id @default(cuid())
+  sessionId     String         @map("session_id")
+  session       SeatingSession @relation(fields: [sessionId], references: [id])
+  seatNumber    Int?           @map("seat_number")
+  status        String         @default("open")
+  subtotal      Float          @default(0)
+  serviceCharge Float          @default(0) @map("service_charge")
+  total         Float          @default(0)
+  paymentMethod String?        @map("payment_method")
+  closedAt      DateTime?      @map("closed_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  items         OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id            String   @id @default(cuid())
+  orderId       String   @map("order_id")
+  order         Order    @relation(fields: [orderId], references: [id])
+  menuItemId    String   @map("menu_item_id")
+  menuItem      MenuItem @relation(fields: [menuItemId], references: [id])
+  quantity      Int      @default(1)
+  price         Float
+  seatNumber    Int?     @map("seat_number")
+  sentToKitchen Boolean  @default(false) @map("sent_to_kitchen")
+  courseLine    Int      @default(1) @map("course_line")
+  notes         String?
+  isReady       Boolean  @default(false) @map("is_ready")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("order_items")
+}
+
+model RoomCharge {
+  id          String         @id @default(cuid())
+  sessionId   String         @map("session_id")
+  guestId     String         @map("guest_id")
+  roomNumber  String         @map("room_number")
+  amount      Float
+  description String
+  status      String         @default("pending")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  session     SeatingSession @relation(fields: [sessionId], references: [id])
+  guest       Guest          @relation(fields: [guestId], references: [id])
+
+  @@map("room_charges")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  staffId     String   @map("staff_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  detailsJson String?  @map("details_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+  staff       Staff    @relation(fields: [staffId], references: [id])
+
+  @@map("audit_logs")
+}
